@@ -1,4 +1,4 @@
-# Refleksi Individu — Made Nugraha Pradnyana (245150307111012)
+## Refleksi Individu — Made Nugraha Pradnyana (245150307111012)
 
 **Kelompok:** PID-D-4A  
 **Topik:** 4A — Fleet Telematics (Bus Kota)
@@ -10,7 +10,7 @@
 - **Bukti Commit Git:** _[Lengkapi hash commit setelah commit ke repositori]_
 
 ## Kendala yang Dihadapi
-Muncul perbedaan tipe data saat membaca MySQL melalui PyMySQL di runtime Python 3.8 container Spark: kolom `TIME` dikembalikan sebagai `datetime.timedelta` (bukan `datetime.time`), `date.isocalendar()` mengembalikan tuple biasa sehingga `.week` gagal diakses, serta ringkasan backfill sempat gagal diserialisasi ke JSON karena memuat objek `datetime`.
+Muncul perbedaan tipe data saat membaca MySQL melalui PyMySQL di runtime Python 3.8 container Spark: kolom `TIME` dikembalikan sebagai `datetime.timedelta` (bukan `datetime.time`), `date.isocalendar()` mengembalikan tuple biasa sehingga `.week` gagal diakses, serta ringkasan backfill sempat gagal diserialisasi ke JSON karena memuat objek `datetime`. Selanjutnya pada perangkat mengalami stuck ketika pengerjaan karena membutuhkan penyimpanan yang banyak dan memakan RAM
 
 ## Pembelajaran
 Pemisahan jalur raw di MongoDB dari jalur bersih dan star schema di MySQL dengan kunci idempoten sangat membantu saat perlu menjalankan ulang ETL tanpa menggandakan fakta atau alert. Selain itu, memasukkan kunjungan `missed` ke dalam denominator *on-time rate* memberikan gambaran kinerja rute yang jauh lebih objektif.
