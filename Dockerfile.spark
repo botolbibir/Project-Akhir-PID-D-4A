@@ -1,0 +1,13 @@
+FROM apache/spark:3.5.6-python3
+
+USER root
+RUN pip install --no-cache-dir pymongo==4.10.1 "PyMySQL[rsa]==1.1.1" \
+    && mkdir -p /checkpoints /home/spark/.ivy2/cache /home/spark/.ivy2/jars \
+    && chown -R spark:spark /checkpoints /home/spark
+WORKDIR /opt/app
+COPY app ./app
+COPY data ./data
+
+USER spark
+ENV PYTHONPATH=/opt/app
+ENTRYPOINT ["/opt/spark/bin/spark-submit", "--master", "local[2]", "--packages", "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.6", "/opt/app/app/stream_processor.py"]

@@ -1,0 +1,487 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Posisi terakhir seluruh bus, termasuk bus yang sedang parkir di terminal.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 18,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "basemap": {
+          "name": "OpenStreetMap",
+          "type": "osm-standard",
+          "config": {}
+        },
+        "layers": [
+          {
+            "name": "Halte bus",
+            "type": "markers",
+            "filterData": {
+              "id": "byRefId",
+              "options": "B"
+            },
+            "config": {
+              "location": {
+                "mode": "coords",
+                "latitude": "latitude",
+                "longitude": "longitude"
+              },
+              "style": {
+                "color": {
+                  "fixed": "#1D4ED8"
+                },
+                "opacity": 0.9,
+                "size": {
+                  "fixed": 7,
+                  "max": 12,
+                  "min": 2
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/square.svg",
+                  "mode": "fixed"
+                },
+                "symbolAlign": {
+                  "horizontal": "center",
+                  "vertical": "center"
+                }
+              }
+            }
+          },
+          {
+            "name": "Posisi bus",
+            "type": "markers",
+            "filterData": {
+              "id": "byRefId",
+              "options": "A"
+            },
+            "config": {
+              "location": {
+                "mode": "coords",
+                "latitude": "latitude",
+                "longitude": "longitude"
+              },
+              "style": {
+                "color": {
+                  "fixed": "#E11D48"
+                },
+                "opacity": 1,
+                "rotation": {
+                  "fixed": 0,
+                  "max": 360,
+                  "min": -360,
+                  "mode": "mod"
+                },
+                "size": {
+                  "fixed": 10,
+                  "max": 15,
+                  "min": 2
+                },
+                "symbol": {
+                  "fixed": "img/icons/marker/circle.svg",
+                  "mode": "fixed"
+                },
+                "symbolAlign": {
+                  "horizontal": "center",
+                  "vertical": "center"
+                },
+                "text": {
+                  "field": "vehicle_id",
+                  "fixed": ""
+                },
+                "textConfig": {
+                  "fontSize": 11,
+                  "offsetX": 0,
+                  "offsetY": -14,
+                  "textAlign": "center",
+                  "textBaseline": "middle"
+                }
+              }
+            }
+          }
+        ],
+        "tooltip": {
+          "mode": "details"
+        },
+        "view": {
+          "id": "coords",
+          "lat": -6.91,
+          "lon": 107.61,
+          "zoom": 13.5
+        }
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT vehicle_id, device_id, route_id, direction_id, trip_id, event_timestamp, latitude, longitude, speed_kmh, heading, occupancy, service_status FROM current_bus_position ORDER BY vehicle_id",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT stop_id, route_id, direction_id, name, is_terminal, latitude, longitude FROM fleet_master.stop ORDER BY route_id, direction_id, stop_sequence",
+          "refId": "B"
+        }
+      ],
+      "title": "Posisi terkini armada bus",
+      "type": "geomap"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Kunjungan halte, termasuk waktu aktual, status tepat waktu, terlambat, atau terlewat.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 2,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT scheduled_arrival_at AS time, vehicle_id, stop_id, route_id, direction_id, trip_id, arrival_at, departure_at, status, lateness_seconds FROM fleet_warehouse.fact_stop_visit_star WHERE scheduled_arrival_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY AND scheduled_arrival_at <= UTC_TIMESTAMP() - INTERVAL 5 MINUTE AND ('${direction}' = 'All' OR direction_id = '${direction}') ORDER BY scheduled_arrival_at DESC LIMIT 50",
+          "refId": "A"
+        }
+      ],
+      "title": "Kunjungan halte terbaru",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Alert keterlambatan per kunjungan dan status aktif/pulih dari event keluar koridor.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 3,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT started_at AS time, alert_type, vehicle_id, route_id, direction_id, trip_id, status, resolved_at, details FROM fleet_warehouse.fact_alert_star WHERE started_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY AND ('${direction}' = 'All' OR direction_id = '${direction}') ORDER BY started_at DESC LIMIT 50",
+          "refId": "A"
+        }
+      ],
+      "title": "Alert signature terbaru",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "On-time rate dihitung terhadap seluruh kunjungan terjadwal; kunjungan terbaru menunggu grace period lima menit.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 100,
+          "unit": "percent"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 27
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT as_of AS time, CONCAT(route_id, ' / ', direction_id) AS metric, on_time_rate * 100 AS on_time_rate_percent FROM fleet_warehouse.fact_route_kpi_7d WHERE $__timeFilter(as_of) AND ('${direction}' = 'All' OR direction_id = '${direction}') ORDER BY as_of",
+          "refId": "A"
+        }
+      ],
+      "title": "Tren ketepatan waktu — 7 hari",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Rata-rata dan okupansi maksimum per koridor dan arah dalam window 15 menit.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 80
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 27
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT window_start AS time, CONCAT(route_id, ' / ', direction_id) AS metric, average_occupancy FROM fleet_warehouse.fact_occupancy_15m WHERE $__timeFilter(window_start) AND ('${direction}' = 'All' OR direction_id = '${direction}') ORDER BY window_start",
+          "refId": "A"
+        }
+      ],
+      "title": "Tren okupansi — 15 menit",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Jumlah event signature terjadwal dalam tujuh hari terakhir.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "id": 6,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT DATE(started_at) AS time, CONCAT(route_id, ' / ', direction_id, ' / ', alert_type) AS metric, COUNT(*) AS alert_count FROM fleet_warehouse.fact_alert WHERE $__timeFilter(started_at) AND ('${direction}' = 'All' OR direction_id = '${direction}') GROUP BY DATE(started_at), route_id, direction_id, alert_type ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Alert signature — 7 hari",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Ringkasan injeksi dan deteksi live serta backfill historis.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "id": 7,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT quality_date AS time, anomaly_type, SUM(injected_count) AS injected_count, SUM(caught_count) AS caught_count, SUM(missed_count) AS missed_count, SUM(false_positive_count) AS false_positive_count FROM (SELECT quality_date, anomaly_type, injected_count, caught_count, missed_count, false_positive_count FROM fleet_warehouse.fact_data_quality_daily WHERE $__timeFilter(quality_date) UNION ALL SELECT quality_date, anomaly_type, injected_count, caught_count, missed_count, false_positive_count FROM fleet_warehouse.fact_historical_data_quality_daily WHERE $__timeFilter(quality_date)) AS quality_summary GROUP BY quality_date, anomaly_type ORDER BY quality_date DESC, anomaly_type",
+          "refId": "A"
+        }
+      ],
+      "title": "Kualitas data — 7 hari",
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "mysql",
+        "uid": "fleet-mysql"
+      },
+      "description": "Urutan terbaik dan terburuk memakai on-time rate, rata-rata delay nonnegatif, lalu jumlah kunjungan missed.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 43
+      },
+      "id": 8,
+      "options": {
+        "showHeader": true
+      },
+      "pluginVersion": "11.4.0",
+      "targets": [
+        {
+          "datasource": {
+            "type": "mysql",
+            "uid": "fleet-mysql"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT as_of AS time, route_id, direction_id, scheduled_visits, on_time_visits, late_visits, missed_visits, on_time_rate, average_delay_seconds, best_rank, worst_rank FROM fleet_warehouse.fact_route_kpi_7d WHERE as_of = (SELECT MAX(as_of) FROM fleet_warehouse.fact_route_kpi_7d) AND ('${direction}' = 'All' OR direction_id = '${direction}') ORDER BY best_rank",
+          "refId": "A"
+        }
+      ],
+      "title": "Peringkat koridor dan arah — 7 hari",
+      "type": "table"
+    }
+  ],
+  "refresh": "2s",
+  "schemaVersion": 40,
+  "tags": [
+    "bus-kota",
+    "live"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": false,
+          "text": "All",
+          "value": "All"
+        },
+        "datasource": {
+          "type": "mysql",
+          "uid": "fleet-mysql"
+        },
+        "definition": "SELECT 'All' AS direction_id UNION SELECT DISTINCT direction_id FROM fleet_warehouse.dim_route_direction ORDER BY direction_id",
+        "includeAll": false,
+        "label": "Arah",
+        "name": "direction",
+        "options": [],
+        "query": "SELECT 'All' AS direction_id UNION SELECT DISTINCT direction_id FROM fleet_warehouse.dim_route_direction ORDER BY direction_id",
+        "refresh": 1,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Armada Bus Kota — Live dan Historis",
+  "uid": "bus-kota-live",
+  "version": 1,
+  "weekStart": ""
+}

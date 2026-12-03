@@ -1,0 +1,316 @@
+services:
+  mysql:
+    image: mysql:8.4.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_ROOT_HOST: "%"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init/01-schemas.sql:/docker-entrypoint-initdb.d/01-schemas.sql:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 --protocol=TCP -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mqtt:
+    image: eclipse-mosquitto:2.0.20
+    ports:
+      - "127.0.0.1:${MQTT_HOST_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h localhost -t healthcheck -m ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  kafka:
+    image: confluentinc/cp-kafka:7.7.1
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "kafka-topics",
+          "--bootstrap-server",
+          "localhost:9092",
+          "--list",
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic bus-telemetry --partitions 3 --replication-factor 1
+    restart: "no"
+
+  mongo:
+    image: mongo:7.0.16
+    ports:
+      - "127.0.0.1:${MONGO_HOST_PORT:-27017}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "db.adminCommand('ping').ok",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  master-seed:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "app.master_data"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_MASTER_DATABASE: fleet_master
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "app.mqtt_kafka_bridge"]
+    environment:
+      MQTT_HOST: mqtt
+      MQTT_PORT: 1883
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      mqtt:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from pathlib import Path; raise SystemExit(0 if Path('/tmp/bridge-ready').exists() else 1)",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  stream:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: bus-telemetry
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: bus_fleet
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_POSITION_DATABASE: fleet_serving
+      MYSQL_QUALITY_DATABASE: fleet_warehouse
+      MYSQL_MASTER_DATABASE: fleet_master
+      CHECKPOINT_ROOT: /checkpoints
+    volumes:
+      - spark-checkpoints:/checkpoints
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      mongo:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "from pathlib import Path; raise SystemExit(0 if Path('/tmp/spark-ready').exists() else 1)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  publisher:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "app.publisher"]
+    environment:
+      MQTT_HOST: mqtt
+      MQTT_PORT: 1883
+      PUBLISH_INTERVAL_SECONDS: 1
+      SIMULATOR_SEED: ${SIMULATOR_SEED:-2026}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_MASTER_DATABASE: fleet_master
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: bus_fleet
+    depends_on:
+      mqtt:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+      bridge:
+        condition: service_healthy
+      stream:
+        condition: service_healthy
+
+  historical-backfill:
+    profiles: ["backfill"]
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "app.historical_backfill"]
+    environment:
+      BACKFILL_START_AT: ${BACKFILL_START_AT:-}
+      BACKFILL_DURATION_SECONDS: ${BACKFILL_DURATION_SECONDS:-604800}
+      BACKFILL_BATCH_SIZE: ${BACKFILL_BATCH_SIZE:-10000}
+      SIMULATOR_SEED: ${SIMULATOR_SEED:-2026}
+      ANOMALY_RATE: ${ANOMALY_RATE:-0.0002}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_MASTER_DATABASE: fleet_master
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: bus_fleet
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+    restart: "no"
+
+  historical-etl:
+    profiles: ["etl"]
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    command: ["python", "-m", "app.historical_etl"]
+    environment:
+      HISTORICAL_AS_OF: ${HISTORICAL_AS_OF:-}
+      HISTORICAL_ETL_BATCH_SIZE: ${HISTORICAL_ETL_BATCH_SIZE:-10000}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_QUALITY_DATABASE: fleet_warehouse
+      MYSQL_MASTER_DATABASE: fleet_master
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: bus_fleet
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+    restart: "no"
+
+  airflow:
+    profiles: ["analytics"]
+    build:
+      context: .
+      dockerfile: Dockerfile.airflow
+    command: ["airflow", "standalone"]
+    ports:
+      - "127.0.0.1:${AIRFLOW_HOST_PORT:-8080}:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow-state/airflow.db
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+      MYSQL_QUALITY_DATABASE: fleet_warehouse
+      MYSQL_MASTER_DATABASE: fleet_master
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DATABASE: bus_fleet
+      HISTORICAL_ETL_BATCH_SIZE: ${HISTORICAL_ETL_BATCH_SIZE:-10000}
+    volumes:
+      - airflow-data:/opt/airflow-state
+      - ./dags:/opt/airflow/dags:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-demo-password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local-demo-password}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+      master-seed:
+        condition: service_completed_successfully
+
+volumes:
+  kafka-data:
+  mongo-data:
+  mqtt-data:
+  mysql-data:
+  spark-checkpoints:
+  grafana-data:
+  airflow-data:
