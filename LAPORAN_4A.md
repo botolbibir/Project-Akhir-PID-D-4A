@@ -1,6 +1,6 @@
 # Laporan Proyek Akhir — Simulator Telematika Bus Kota (Topik 4A)
 
-**Mata Kuliah:** Pengolahan dan Integrasi Data  
+**Mata Kuliah:** Pemrosesan dan Infrastruktur Data  
 **Kelompok:** PID-D-4A  
 **Program Studi:** Teknik Komputer, Fakultas Ilmu Komputer, Universitas Brawijaya  
 **Tahun:** 2026
