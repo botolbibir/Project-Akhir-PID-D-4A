@@ -361,6 +361,5 @@ Asisten AI (**Antigravity / Gemini**) digunakan sebagai alat bantu untuk:
 - merancang spesifikasi pipeline,
 - menulis sebagian kode pendukung dan skenario pengujian,
 - menelusuri kendala kompatibilitas runtime Docker, Spark, dan Grafana,
-- menyusun dokumentasi dan laporan.
 
 Seluruh kode, konfigurasi, hasil query basis data, dan temuan dalam laporan ini telah diperiksa, dijalankan, dan diverifikasi langsung oleh tim di lingkungan lokal.
