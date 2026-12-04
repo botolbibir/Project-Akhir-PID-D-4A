@@ -1,3 +1,13 @@
+# **PROJECT AKHIR PID 4A (BUS KOTA)**
+
+## **Anggota Kelompok**
+
+| NIM | Nama |
+|---|---|
+| 245150307111012 | **Made Nugraha Pradnyana** |
+| 245150307111049 | **Samuel Putra Halomoan Silitonga** |
+| 245150300111037 | **Galang Daffa Ardianto** |
+
 # Pipeline telemetri lokal - tiket 01 sampai 06
 
 Stack lokal mengirim telemetri bus melalui MQTT, bridge MQTT-Kafka, Kafka, dan
