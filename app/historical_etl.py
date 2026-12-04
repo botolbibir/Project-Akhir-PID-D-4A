@@ -32,8 +32,17 @@ def _utc_datetime(value: datetime | str) -> datetime:
     if isinstance(value, str):
         value = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if value.tzinfo is None or value.utcoffset() is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return datetime(
+            value.year,
+            value.month,
+            value.day,
+            value.hour,
+            value.minute,
+            value.second,
+            value.microsecond,
+            tzinfo=timezone.utc,
+        )
+    return datetime.fromtimestamp(value.timestamp(), tz=timezone.utc)
 
 
 def _decode_message(payload: Any) -> Any:
@@ -171,7 +180,7 @@ def _refresh_route_kpis(
     mysql_config: dict[str, Any],
     as_of: datetime,
 ) -> int:
-    as_of_utc = as_of.astimezone(timezone.utc)
+    as_of_utc = _utc_datetime(as_of)
     window_start = as_of_utc - timedelta(days=7)
     window_end = as_of_utc - QUALITY_GRACE_PERIOD
     connection = pymysql.connect(**mysql_config)
@@ -446,7 +455,7 @@ def run_historical_etl(
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
 
-    as_of_utc = as_of.astimezone(timezone.utc)
+    as_of_utc = _utc_datetime(as_of)
     window_start = as_of_utc - timedelta(days=7)
     with MongoClient(mongo_uri) as client:
         database = client[database_name]
